@@ -6,6 +6,7 @@ import { Site } from '../services/siteManagementService';
 import { AppUser } from '../services/userManagementService';
 import { ServiceNotificationItem, mostUrgentPerEquipment } from '../services/serviceNotificationService';
 import { ServiceScheduleBars } from './ServiceScheduleBars';
+import { EquipmentNotes } from './EquipmentNotes';
 
 interface ProductListProps {
   products: Equipment[];
@@ -376,9 +377,7 @@ export function ProductList({
                                 )}
                                 {product.notes && product.notes.length > 0 && (
                                   <div className="text-xs text-gray-600 dark:text-gray-400 italic mt-1 break-words">
-                                    {product.notes.map((note) => (
-                                      <div key={note.id}>- {note.text}</div>
-                                    ))}
+                                    <EquipmentNotes notes={product.notes} />
                                   </div>
                                 )}
                               </div>
@@ -547,9 +546,7 @@ export function ProductList({
                                 )}
                                 {product.notes && product.notes.length > 0 && (
                                   <div className="text-xs text-gray-600 dark:text-gray-400 italic mt-1 break-words">
-                                    {product.notes.map((note) => (
-                                      <div key={note.id}>- {note.text}</div>
-                                    ))}
+                                    <EquipmentNotes notes={product.notes} />
                                   </div>
                                 )}
                               </div>

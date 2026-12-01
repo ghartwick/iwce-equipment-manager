@@ -17,6 +17,7 @@ import { userManagementService, AppUser } from '../services/userManagementServic
 import { fleetManagementService } from '../services/fleetManagementService';
 import { serviceNotificationService, ServiceNotificationItem } from '../services/serviceNotificationService';
 import { exportToExcel, importFromExcel } from '../utils/exportToExcel';
+import { inventoryCategoryGroups, matchesInventoryCategory } from '../utils/inventoryCategoryGroups';
 
 function InventoryPage() {
   const navigate = useNavigate();
@@ -51,11 +52,12 @@ function InventoryPage() {
 
   // Categories with no units have no heading in the list, so surface them for
   // admins or they could not be edited at all.
+  const getCategoryGroup = inventoryCategoryGroups(products, fleetProducts);
   const usedCategoryKeys = new Set([...products, ...fleetProducts].map(p => p.category));
   const emptyCategories = user?.role === 'admin' && !searchTerm
     ? categories.filter(c =>
         !usedCategoryKeys.has(c.id) && !usedCategoryKeys.has(c.name) &&
-        (selectedCategory === 'all' || selectedCategory === c.id))
+        matchesInventoryCategory(c.id, selectedCategory, categories, getCategoryGroup))
     : [];
 
   const loadFleetData = async () => {
@@ -257,7 +259,7 @@ function InventoryPage() {
                          (product.repair ? 'yes' : 'no').includes(searchTerm.toLowerCase()) ||
                          (product.repair && (product.repairDescription?.toLowerCase() || '').includes(searchTerm.toLowerCase()));
     
-    const matchesCategory = selectedCategory === 'all' || product.category === selectedCategory;
+    const matchesCategory = matchesInventoryCategory(product.category || '', selectedCategory, categories, getCategoryGroup);
     
     return matchesSearch && matchesCategory;
   }).sort((a, b) => {

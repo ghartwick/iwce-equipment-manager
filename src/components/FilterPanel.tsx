@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Filter, Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { Category, Equipment } from '../types';
 import { ALL_MAINTENANCE_ITEMS } from './CategoryEditModal';
+import { inventoryCategoryGroups, inventoryGroupLabels } from '../utils/inventoryCategoryGroups';
 
 interface FilterPanelProps {
   categories: Category[];
@@ -34,7 +35,7 @@ export function FilterPanel({
     setTimeout(() => {
       let elementId: string;
       
-      if (categoryId === 'all') {
+      if (categoryId === 'all' || categoryId.startsWith('group:')) {
         // Scroll to top of product list
         const productList = document.querySelector('[data-product-list]');
         if (productList) {
@@ -96,34 +97,15 @@ export function FilterPanel({
   });
 
   // Build sets of category IDs/names used by each equipment type (for legacy categories without managementGroup)
-  const heavyCatKeys = new Set<string>();
-  const fieldCatKeys = new Set<string>();
-  const fleetCatKeys = new Set<string>();
-  products.forEach(p => {
-    if (!p.category) return;
-    if (p.equipmentType === 'heavy') heavyCatKeys.add(p.category);
-    else fieldCatKeys.add(p.category);
-  });
-  fleetProducts.forEach(p => {
-    if (p.category) fleetCatKeys.add(p.category);
-  });
-
-  const matchesCat = (cat: Category, keys: Set<string>) =>
-    keys.has(cat.id) || keys.has(cat.name);
+  const categoryGroup = inventoryCategoryGroups(products, fleetProducts);
 
   // Prefer managementGroup field; fall back to product-type matching for legacy categories
-  const getGroup = (c: Category) => {
-    if (c.managementGroup) return c.managementGroup;
-    if (matchesCat(c, heavyCatKeys)) return 'heavy';
-    if (matchesCat(c, fieldCatKeys)) return 'field';
-    if (matchesCat(c, fleetCatKeys)) return 'fleet';
-    return null;
-  };
+  const getGroup = (c: Category) => categoryGroup(c);
 
   const heavyCategories = sortCats(categories.filter(c => getGroup(c) === 'heavy'));
   const fieldCategories = sortCats(categories.filter(c => getGroup(c) === 'field'));
   const fleetCategories = sortCats(categories.filter(c => getGroup(c) === 'fleet'));
-  const uncategorized = sortCats(categories.filter(c => !getGroup(c)));
+  const uncategorized = sortCats(categories.filter(c => getGroup(c) === 'other'));
 
   const handleAddCustomItem = () => {
     const label = customItemInput.trim();
@@ -334,6 +316,7 @@ export function FilterPanel({
           <h3 className="text-xs sm:text-sm font-medium text-yellow-600 dark:text-yellow-400">
                     {selectedCategory === 'all' 
                       ? 'All Categories' 
+                      : selectedCategory.startsWith('group:') ? inventoryGroupLabels[selectedCategory.slice(6)] || 'All Categories'
                       : categories.find(c => c.id === selectedCategory)?.name || 'All Categories'}
                   </h3>
         </div>
@@ -380,6 +363,12 @@ export function FilterPanel({
 
             {/* Helper to render a category button */}
             {(() => {
+              const renderGroup = (group: string) => (
+                <button type="button" aria-pressed={selectedCategory === `group:${group}`} onClick={() => scrollToCategory(`group:${group}`)}
+                  className={`w-full text-left px-2 pt-2 pb-1 rounded-md text-xs font-semibold uppercase tracking-wide ${selectedCategory === `group:${group}` ? 'bg-yellow-600 text-black' : 'text-yellow-600 dark:text-yellow-500 hover:bg-yellow-200 dark:hover:bg-yellow-900'}`}>
+                  {inventoryGroupLabels[group]}
+                </button>
+              );
               const renderCategory = (category: Category) => (
                 <div
                   role="button"
@@ -401,33 +390,23 @@ export function FilterPanel({
                 <>
                   {heavyCategories.length > 0 && (
                     <div>
-                      <p className="px-2 pt-2 pb-1 text-xs font-semibold text-yellow-600 dark:text-yellow-500 uppercase tracking-wide">
-                        Heavy Equipment
-                      </p>
+                      {renderGroup('heavy')}
                       {heavyCategories.map(renderCategory)}
                     </div>
                   )}
                   {fieldCategories.length > 0 && (
                     <div>
-                      <p className="px-2 pt-2 pb-1 text-xs font-semibold text-yellow-600 dark:text-yellow-500 uppercase tracking-wide">
-                        Field Tools
-                      </p>
+                      {renderGroup('field')}
                       {fieldCategories.map(renderCategory)}
                     </div>
                   )}
                   <div>
-                    <p className="px-2 pt-2 pb-1 text-xs font-semibold text-yellow-600 dark:text-yellow-500 uppercase tracking-wide">
-                      Fleet
-                    </p>
+                    {renderGroup('fleet')}
                     {fleetCategories.map(renderCategory)}
                   </div>
                   {uncategorized.length > 0 && (
                     <div>
-                      {(heavyCategories.length > 0 || fieldCategories.length > 0 || fleetCategories.length > 0) && (
-                        <p className="px-2 pt-2 pb-1 text-xs font-semibold text-yellow-600 dark:text-yellow-500 uppercase tracking-wide">
-                          Other
-                        </p>
-                      )}
+                      {renderGroup('other')}
                       {uncategorized.map(renderCategory)}
                     </div>
                   )}

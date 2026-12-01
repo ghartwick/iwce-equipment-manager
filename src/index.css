@@ -85,16 +85,16 @@
    Pop-up windows (.fixed.inset-0 overlays) keep the classic dark colors.
 */
 html.dark.dark-refresh {
-  --yellow-50:  250 247 240;
-  --yellow-100: 241 236 225;   /* primary text: warm off-white */
-  --yellow-200: 230 220 200;
-  --yellow-300: 245 200 110;   /* headings */
-  --yellow-400: 236 183 80;    /* accent text / icons */
-  --yellow-500: 224 166 58;    /* hover / focus ring */
-  --yellow-600: 200 146 48;    /* primary buttons */
-  --yellow-700: 72 62 44;      /* subtle borders */
-  --yellow-800: 52 46 36;      /* dividers */
-  --yellow-900: 110 82 30;     /* warm tints (used at low opacity) */
+  --yellow-50:  248 249 250;
+  --yellow-100: 243 244 246;   /* primary text: clean white */
+  --yellow-200: 214 218 224;
+  --yellow-300: 236 238 241;   /* labels / headings: near-white */
+  --yellow-400: 245 184 46;    /* accent icons / text: golden amber #F5B82E */
+  --yellow-500: 240 170 30;    /* hover / focus ring */
+  --yellow-600: 232 163 23;    /* primary buttons #E8A317 */
+  --yellow-700: 64 70 80;      /* subtle borders */
+  --yellow-800: 46 51 59;      /* dividers */
+  --yellow-900: 120 86 22;     /* warm tints (used at low opacity) */
   --yellow-950: 66 50 20;
 }
 
@@ -114,10 +114,9 @@ html.dark.dark-refresh .fixed.inset-0 {
 }
 
 html.dark.dark-refresh body {
-  background-color: #0d0f12;
+  background-color: #111316;
   background-image:
-    radial-gradient(circle at 15% 0%, rgba(224, 166, 58, 0.06) 0%, transparent 45%),
-    radial-gradient(circle at 90% 100%, rgba(224, 166, 58, 0.04) 0%, transparent 50%);
+    linear-gradient(180deg, #16181c 0%, #0f1113 100%);
   background-attachment: fixed;
 }
 
@@ -126,35 +125,73 @@ html.dark.dark-refresh .min-h-screen.dark\:bg-black:not(.fixed.inset-0 *) {
   background-color: transparent;
 }
 
-/* Layered surfaces (outside pop-ups) */
+/* Layered surfaces (outside pop-ups): slate cards with a soft top-light gradient */
 html.dark.dark-refresh .dark\:bg-black:not(.min-h-screen):not(.fixed.inset-0 *) {
-  background-color: rgb(21 24 29 / var(--tw-bg-opacity, 1));
+  background-color: rgb(29 32 37 / var(--tw-bg-opacity, 1));
+}
+html.dark.dark-refresh .rounded-lg.dark\:bg-black:not(.min-h-screen):not(input):not(select):not(textarea):not(.fixed.inset-0 *),
+html.dark.dark-refresh .rounded-xl.dark\:bg-black:not(.min-h-screen):not(input):not(select):not(textarea):not(.fixed.inset-0 *) {
+  background-image: linear-gradient(180deg, rgb(37 41 47) 0%, rgb(27 30 35) 100%);
 }
 html.dark.dark-refresh .dark\:bg-gray-900:not(.fixed.inset-0 *) {
-  background-color: rgb(27 31 38 / var(--tw-bg-opacity, 1));
+  background-color: rgb(33 37 43 / var(--tw-bg-opacity, 1));
 }
 html.dark.dark-refresh .dark\:bg-gray-800:not(.fixed.inset-0 *),
 html.dark.dark-refresh .dark\:hover\:bg-gray-800:hover:not(.fixed.inset-0 *) {
-  background-color: rgb(35 40 49 / var(--tw-bg-opacity, 1));
+  background-color: rgb(42 47 54 / var(--tw-bg-opacity, 1));
 }
 html.dark.dark-refresh .dark\:bg-gray-700:not(.fixed.inset-0 *),
 html.dark.dark-refresh .dark\:hover\:bg-gray-700:hover:not(.fixed.inset-0 *) {
-  background-color: rgb(44 50 60 / var(--tw-bg-opacity, 1));
+  background-color: rgb(74 82 96 / var(--tw-bg-opacity, 1));
 }
 
-/* Form fields sit slightly below the card surface */
+/* Secondary text: cool gray instead of gold */
+html.dark.dark-refresh .dark\:text-yellow-600:not(.fixed.inset-0 *),
+html.dark.dark-refresh .dark\:text-yellow-700:not(.fixed.inset-0 *) {
+  color: rgb(170 176 186);
+}
+
+/* Form fields: darker inset with a light gray outline */
 html.dark.dark-refresh :is(input, select, textarea).dark\:bg-black:not(.fixed.inset-0 *) {
-  background-color: rgb(15 18 21);
-  border-color: rgb(255 255 255 / 0.14);
+  background-color: rgb(22 25 29);
+  background-image: none;
+  border-color: rgb(255 255 255 / 0.22);
+}
+html.dark.dark-refresh :is(input, select, textarea):focus:not(.fixed.inset-0 *) {
+  border-color: rgb(245 184 46);
 }
 
 /* Hairline card borders instead of bright gold outlines */
 html.dark.dark-refresh .border-yellow-600:not(button):not(.fixed.inset-0 *) {
-  border-color: rgb(255 255 255 / 0.09);
+  border-color: rgb(255 255 255 / 0.12);
+}
+
+/* Outline buttons keep a golden border */
+html.dark.dark-refresh button.border-yellow-600:not(.fixed.inset-0 *) {
+  border-color: rgb(245 184 46);
+}
+
+/* Primary buttons: glossy amber gradient with black text */
+html.dark.dark-refresh .bg-yellow-600:not(.fixed.inset-0 *) {
+  background-image: linear-gradient(180deg, #f7c548 0%, #e8a317 100%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 2px 8px rgb(232 163 23 / 0.25);
+}
+html.dark.dark-refresh .bg-yellow-600:hover:not(.fixed.inset-0 *) {
+  background-image: linear-gradient(180deg, #f9cf62 0%, #eeae2a 100%);
+}
+
+/* Delete buttons: dark red fill with a vivid red outline */
+html.dark.dark-refresh .btn-delete:not(.fixed.inset-0 *) {
+  background-color: rgb(58 20 20);
+  border-color: rgb(217 54 54);
+  color: rgb(255 255 255);
+}
+html.dark.dark-refresh .btn-delete:hover:not(.fixed.inset-0 *) {
+  background-color: rgb(80 24 24);
 }
 
 /* Soft depth on cards */
 html.dark.dark-refresh .rounded-lg.dark\:bg-black:not(.min-h-screen):not(.fixed.inset-0 *),
 html.dark.dark-refresh .rounded-xl.dark\:bg-black:not(.min-h-screen):not(.fixed.inset-0 *) {
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px rgb(0 0 0 / 0.35);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 6px 18px rgb(0 0 0 / 0.45);
 }

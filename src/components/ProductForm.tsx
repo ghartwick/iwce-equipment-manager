@@ -3,6 +3,7 @@ import { X, ArrowLeft, Clock, QrCode, Download, Plus, ChevronDown, ChevronUp, Se
 import { QRCodeSVG, QRCodeCanvas } from 'qrcode.react';
 import { Equipment, Category, EquipmentMaintenance, EquipmentNote } from '../types';
 import { EquipmentLog } from './EquipmentLog';
+import { EquipmentNotes } from './EquipmentNotes';
 import { MaintenanceForm } from './MaintenanceForm';
 import { siteManagementService, Site } from '../services/siteManagementService';
 import { clientManagementService } from '../services/clientManagementService';
@@ -596,8 +597,8 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
       id: `note_${Date.now()}`,
       text: '',
       createdAt: new Date().toISOString(),
-      createdBy: 'Unknown',
-      createdByRole: userRole || 'user',
+      createdBy: user?.name || user?.username || 'Unknown',
+      createdByRole: user?.role || userRole || 'user',
     };
     const updatedNotes = [...localNotes, newNote];
     setLocalNotes(updatedNotes);
@@ -619,7 +620,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
       equipmentName: product.name,
       action: 'updated',
       timestamp: new Date(),
-      user: 'Unknown',
+      user: user?.name || user?.username || 'Unknown',
       userRole: userRole || 'user',
       changes: [{ field: 'notes', oldValue: removedNote.text, newValue: '' }],
     });
@@ -642,7 +643,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
         equipmentName: product.name,
         action: 'updated',
         timestamp: new Date(),
-        user: 'Unknown',
+        user: user?.name || user?.username || 'Unknown',
       userRole: userRole || 'user',
       changes: [{ field: 'notes', oldValue: oldNote.text, newValue: text }],
       });
@@ -915,7 +916,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
             <div className="md:col-span-2 mt-2 sm:mt-3">
               <label className="block text-xs text-yellow-700 dark:text-yellow-300 mb-1.5">Notes</label>
               <div className="space-y-1.5 mb-2">
-                {localNotes.map((note, index) => (
+                <EquipmentNotes key={product?.id} notes={localNotes} renderNote={(note, index) => (
                   <div key={note.id} className="flex items-start justify-between gap-2">
                     <div className="flex-1">
                       {editingNoteIndex === index ? (
@@ -956,7 +957,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
                       <X className="h-3 w-3" />
                     </button>
                   </div>
-                ))}
+                )} />
               </div>
               <button
                 type="button"

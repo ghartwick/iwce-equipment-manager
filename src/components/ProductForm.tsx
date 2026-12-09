@@ -1200,6 +1200,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
               {/* Maintenance Reports List */}
               {maintenanceReports.length > 0 && (
                 <div className="space-y-2 mt-3">
+                  <h4 className="text-xs font-semibold text-yellow-600 dark:text-yellow-400 uppercase tracking-wide">Inspection Reports</h4>
                   {(maintenanceCollapsed ? [maintenanceReports[0]] : maintenanceReports.slice(0, visibleReportCount)).map((report) => (
                     <div key={report.id} className={`rounded-lg border ${hasRepairs(report.maintenance, fetchedCategories.find(c => c.id === product.category)?.maintenanceItems) ? 'bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700' : 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-300 dark:border-yellow-700'}`}>
                       <div

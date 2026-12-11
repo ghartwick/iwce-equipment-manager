@@ -1130,8 +1130,6 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
                 </div>
               </div>
 
-              {serviceIntervalBar}
-
               {/* Pending Repairs from Maintenance Reports (de-duplicated by field) */}
               {(() => {
                 const pendingItems = computePendingRepairs();
@@ -1164,26 +1162,25 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
               {/* Notes from Maintenance Reports */}
               {maintenanceReports.some(r => r.maintenance.notes?.trim() && !checkedRepairItems[`${r.id}_note`]) && (
                 <div className="mb-4">
-                  <ul className="space-y-0.5">
+                  <ul className="space-y-1.5">
                     {maintenanceReports
                       .filter(report => report.maintenance.notes?.trim() && !checkedRepairItems[`${report.id}_note`])
                       .map((report) => (
-                        <li key={report.id} className="flex items-start gap-1.5 text-xs text-gray-900 dark:text-yellow-100">
-                          <span className="mt-0.5 select-none text-gray-500 dark:text-gray-400">-</span>
-                          <span className="flex-1">
-                            <strong>Repair (Other):</strong> {report.maintenance.notes}
-                            <span className="ml-1.5 text-gray-400 dark:text-gray-500">
-                              ({new Date(report.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {report.createdBy})
-                            </span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleDismissMaintenanceNote(report.id!, report.maintenance.notes?.trim() || '')}
-                            className="flex-shrink-0 p-0.5 btn-delete rounded"
-                            title="Remove from Repair List"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
+                        <li key={report.id} className="flex items-start gap-2 bg-red-50 dark:bg-red-900/20 border border-red-300 dark:border-red-700 rounded-md px-3 py-2">
+                          <input
+                            type="checkbox"
+                            checked={false}
+                            onChange={() => handleDismissMaintenanceNote(report.id!, report.maintenance.notes?.trim() || '')}
+                            disabled={user?.role !== 'admin'}
+                            className={`mt-0.5 flex-shrink-0 rounded border-red-400 text-red-600 focus:ring-red-500 ${user?.role === 'admin' ? 'cursor-pointer' : 'cursor-not-allowed opacity-40'}`}
+                            title={user?.role === 'admin' ? 'Mark as resolved' : 'Admin only'}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <span className="text-xs font-medium text-red-700 dark:text-red-300">Repair (Other): {report.maintenance.notes}</span>
+                            <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                              {new Date(report.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {report.createdBy}
+                            </div>
+                          </div>
                         </li>
                       ))}
                   </ul>
@@ -1389,9 +1386,16 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
       {/* Service - admin only, directly below the inspections. Kept outside the
           form because it has its own forms and buttons. */}
       {isEditing && product && requiresMaintenance && (product.equipmentType === 'heavy' || product.equipmentType === 'field') && (user?.role ?? userRole) === 'admin' && (
-        <ServiceSection equipmentId={product.id} />
+        <ServiceSection equipmentId={product.id} serviceIntervalBar={serviceIntervalBar} />
       )}
       
+      {isEditing && product && requiresMaintenance && (product.equipmentType === 'heavy' || product.equipmentType === 'field') && (user?.role ?? userRole) !== 'admin' && serviceIntervalBar && (
+        <div className="mt-4 pt-4 border-t border-yellow-400 dark:border-yellow-600">
+          <h3 className="text-base sm:text-lg font-semibold text-yellow-600 dark:text-yellow-400 mb-3">Service</h3>
+          {serviceIntervalBar}
+        </div>
+      )}
+
       {/* Equipment Log - Shows when log button is clicked */}
       {showLog && isEditing && (
         <>

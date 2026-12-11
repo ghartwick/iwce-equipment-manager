@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
 import { shopHistoryFirebaseService } from '../services/shopHistoryFirebaseService';
 import { equipmentServiceLogService } from '../services/equipmentServiceLogService';
@@ -32,10 +32,9 @@ export function ResolveRepairModal({ target, user, onCancel, onConfirm }: Resolv
 
   const displayName = user.name || user.username;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (noRepairNeeded = false) => {
     if (submitting) return;
-    if (!description.trim()) {
+    if (!noRepairNeeded && !description.trim()) {
       alert('Please describe the repair that was completed.');
       return;
     }
@@ -43,7 +42,8 @@ export function ResolveRepairModal({ target, user, onCancel, onConfirm }: Resolv
     setSubmitting(true);
     try {
       const hours = servicedAt ? parseFloat(servicedAt) : undefined;
-      const notes = `Repair completed — ${target.label}\n${description.trim()}`;
+      const outcome = noRepairNeeded ? 'No Repair Needed' : 'Repair completed';
+      const notes = `${outcome} — ${target.label}${description.trim() ? `\n${description.trim()}` : ''}`;
 
       const reportId = await shopHistoryFirebaseService.addShopReport(
         target.equipmentId,
@@ -61,7 +61,7 @@ export function ResolveRepairModal({ target, user, onCancel, onConfirm }: Resolv
         equipmentId: target.equipmentId,
         equipmentName: target.equipmentName,
         type: 'repair_resolved',
-        description: `${target.kind === 'note' ? 'Note' : 'Repair'} cleared — ${target.label}: ${description.trim()}`,
+        description: `${target.kind === 'note' ? 'Note' : 'Repair'} cleared — ${target.label}: ${noRepairNeeded ? `No Repair Needed${description.trim() ? ` — ${description.trim()}` : ''}` : description.trim()}`,
         createdAt: new Date().toISOString(),
         createdBy: displayName,
         createdByRole: user.role,
@@ -101,7 +101,7 @@ export function ResolveRepairModal({ target, user, onCancel, onConfirm }: Resolv
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-3">
+        <form onSubmit={event => { event.preventDefault(); void handleSubmit(); }} className="p-5 space-y-3">
           <p className="text-xs text-gray-600 dark:text-gray-400">
             Clearing this item records a service card so the unit keeps a full repair history.
           </p>
@@ -142,7 +142,17 @@ export function ResolveRepairModal({ target, user, onCancel, onConfirm }: Resolv
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <p className="text-xs text-gray-600 dark:text-gray-400">If no repair is required, use No Repair Needed to save and clear this item. A description is optional for that action.</p>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => void handleSubmit(true)}
+              disabled={submitting}
+              className="px-4 py-2 border border-yellow-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-yellow-50 dark:hover:bg-gray-800 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              No Repair Needed
+            </button>
             <button
               type="button"
               onClick={onCancel}

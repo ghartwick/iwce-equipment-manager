@@ -180,6 +180,17 @@ export function computeDueState(
   };
 }
 
+export function compareUnitServiceUrgency(a: ServiceDueState[], b: ServiceDueState[]): number {
+  const urgency = (states: ServiceDueState[]) => states
+    .filter(state => state.status !== 'no-baseline' && state.remaining !== null && state.interval > 0)
+    .map(state => ({ rank: STATUS_RANK[state.status], remaining: state.remaining! / state.interval }))
+    .sort((x, y) => x.rank - y.rank || x.remaining - y.remaining)[0];
+  const first = urgency(a);
+  const second = urgency(b);
+  if (!first || !second) return first ? -1 : second ? 1 : 0;
+  return first.rank - second.rank || first.remaining - second.remaining;
+}
+
 const STATUS_RANK: Record<ServiceDueStatus, number> = {
   overdue: 0,
   'due-soon': 1,

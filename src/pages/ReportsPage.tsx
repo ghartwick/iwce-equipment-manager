@@ -8,7 +8,7 @@ import { ServiceScheduleBars } from '../components/ServiceScheduleBars';
 import { InspectionNotes } from '../components/InspectionNotes';
 import { inspectionItems, inspectionRepairs } from '../services/inspectionRepairs';
 import { computeUnitSchedule } from '../services/serviceScheduleMigration';
-import { ServiceDueState } from '../services/serviceScheduleService';
+import { ServiceDueState, compareUnitServiceUrgency } from '../services/serviceScheduleService';
 import { serviceNotificationService, ServiceNotificationItem } from '../services/serviceNotificationService';
 import { AlertPanel } from '../components/AlertPanel';
 import { alertsFirebaseService } from '../services/alertsFirebaseService';
@@ -69,6 +69,7 @@ export default function ReportsPage() {
   const [scheduleStates, setScheduleStates] = useState<Record<string, ServiceDueState[]>>({});
   const [serviceCategories, setServiceCategories] = useState<Category[]>([]);
   const [serviceLoading, setServiceLoading] = useState(false);
+  const [serviceSort, setServiceSort] = useState<'urgency' | 'category'>('urgency');
   const menuRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -209,7 +210,7 @@ export default function ReportsPage() {
     const groups = new Map<string, Equipment[]>();
     equipment.forEach(eq => {
       const category = serviceCategories.find(c => c.id === eq.category || c.name === eq.category);
-      const name = category?.name || 'Uncategorized';
+      const name = serviceSort === 'urgency' ? 'Service urgency' : category?.name || 'Uncategorized';
       groups.set(name, [...(groups.get(name) || []), eq]);
     });
     return [...groups.entries()]
@@ -217,7 +218,10 @@ export default function ReportsPage() {
       .map(([name, units]) => (
         <section key={name} className="space-y-3">
           <h4 className="text-sm font-semibold text-yellow-600 dark:text-yellow-400 tracking-wide">{name}</h4>
-          {units.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(eq => (
+          {units.sort((a, b) =>
+            (serviceSort === 'urgency' ? compareUnitServiceUrgency(scheduleStates[a.id] ?? [], scheduleStates[b.id] ?? []) : 0)
+            || a.name.localeCompare(b.name, undefined, { numeric: true })
+          ).map(eq => (
             <div key={eq.id} className="flex items-center space-x-2">
               <button
                 type="button"
@@ -1359,12 +1363,25 @@ export default function ReportsPage() {
                   <X className="h-5 w-5" />
                 </button>
               </div>
+              <label className="flex items-center gap-2 mb-4 text-sm text-yellow-700 dark:text-yellow-300">
+                Sort by
+                <select
+                  value={serviceSort}
+                  onChange={event => setServiceSort(event.target.value as 'urgency' | 'category')}
+                  className="rounded border border-yellow-600 bg-yellow-100 dark:bg-black px-2 py-1"
+                >
+                  <option value="urgency">Service urgency</option>
+                  <option value="category">Category / unit name</option>
+                </select>
+              </label>
+              {serviceSort === 'urgency' && <p className="mb-3 text-xs text-gray-500 dark:text-gray-400">Overdue first, then due soon, then least percentage of the interval remaining. Units without a baseline appear last.</p>}
               {serviceLoading ? (
                 <p className="text-xs text-yellow-600 dark:text-yellow-400">Loading service data...</p>
               ) : (
                 <>
+                  {serviceSort === 'urgency' && renderServiceGroups([...heavyEquipmentList, ...fleetEquipmentList])}
                   {/* Heavy Equipment */}
-                  {heavyEquipmentList.length > 0 && (
+                  {serviceSort === 'category' && heavyEquipmentList.length > 0 && (
                     <div className="mb-6">
                       <div className="space-y-3">
                         {renderServiceGroups(heavyEquipmentList)}
@@ -1372,7 +1389,7 @@ export default function ReportsPage() {
                     </div>
                   )}
                   {/* Fleet */}
-                  {fleetEquipmentList.length > 0 && (
+                  {serviceSort === 'category' && fleetEquipmentList.length > 0 && (
                     <div>
                       <div className="space-y-3">
                         {renderServiceGroups(fleetEquipmentList)}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, ReactNode } from 'react';
 import { Plus, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { shopHistoryFirebaseService, ShopReport } from '../services/shopHistoryFirebaseService';
 import { shopAttachmentService } from '../services/shopAttachmentService';
@@ -15,7 +15,7 @@ import { deriveLegacyIntervals, computeUnitSchedule } from '../services/serviceS
 import { maintenanceHistoryFirebaseService, MaintenanceReport } from '../services/maintenanceHistoryFirebaseService';
 import { EquipmentNote, Category, Equipment, ServiceIntervalDef, ServiceIntervalOverride } from '../types';
 
-export function ServiceSection({ equipmentId }: { equipmentId: string }) {
+export function ServiceSection({ equipmentId, serviceIntervalBar }: { equipmentId: string; serviceIntervalBar?: ReactNode }) {
   const { user } = useAuth();
   const [equipmentName, setEquipmentName] = useState<string>('');
   const [unitName, setUnitName] = useState<string>('');
@@ -396,6 +396,8 @@ export function ServiceSection({ equipmentId }: { equipmentId: string }) {
               Service History
             </button>
           </div>
+
+          {serviceIntervalBar}
 
           {showHistory && equipmentId && (
             <EquipmentServiceHistory

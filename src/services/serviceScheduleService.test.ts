@@ -4,6 +4,7 @@ import {
   ServiceCompletion,
   ServiceReading,
   computeDueState,
+  compareUnitServiceUrgency,
   dayNumber,
   resolveIntervalsForUnit,
   sortByUrgency,
@@ -35,6 +36,34 @@ function reading(value: number, date: string): ServiceReading {
 function completion(intervalId: string, at: number, date: string): ServiceCompletion {
   return { intervalId, at, date };
 }
+
+describe('compareUnitServiceUrgency', () => {
+  const state = (value: number, interval = 500) => computeDueState(
+    { ...minor, interval },
+    [completion('minor', 0, '2026-01-01')],
+    [reading(value, '2026-01-02')]
+  );
+
+  it('puts overdue before due soon and due soon before healthy units', () => {
+    expect(compareUnitServiceUrgency([state(510)], [state(480)])).toBeLessThan(0);
+    expect(compareUnitServiceUrgency([state(480)], [state(100)])).toBeLessThan(0);
+  });
+
+  it('puts the most overdue unit first without relying on capped bar progress', () => {
+    expect(compareUnitServiceUrgency([state(700)], [state(510)])).toBeLessThan(0);
+  });
+
+  it('compares the fraction remaining across different interval sizes', () => {
+    expect(compareUnitServiceUrgency([state(4500, 5000)], [state(400, 500)])).toBeLessThan(0);
+  });
+
+  it('uses the most urgent interval and puts unknown schedules last', () => {
+    expect(compareUnitServiceUrgency([state(100), state(550)], [state(480)])).toBeLessThan(0);
+    expect(compareUnitServiceUrgency([state(100)], [computeDueState(minor, [], [])])).toBeLessThan(0);
+    expect(compareUnitServiceUrgency([], [])).toBe(0);
+    expect(compareUnitServiceUrgency([], [state(100)])).toBeGreaterThan(0);
+  });
+});
 
 describe('computeDueState — rolling anchor', () => {
   it('moves the next service DOWN when serviced early', () => {

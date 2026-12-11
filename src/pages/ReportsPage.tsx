@@ -5,6 +5,8 @@ import { useAuth } from '../hooks/useAuth';
 import { repairListService, RepairListCheckedItem } from '../services/repairListService';
 import { ResolveRepairModal, ResolveRepairTarget } from '../components/ResolveRepairModal';
 import { ServiceScheduleBars } from '../components/ServiceScheduleBars';
+import { InspectionNotes } from '../components/InspectionNotes';
+import { inspectionItems, inspectionRepairs } from '../services/inspectionRepairs';
 import { computeUnitSchedule } from '../services/serviceScheduleMigration';
 import { ServiceDueState } from '../services/serviceScheduleService';
 import { serviceNotificationService, ServiceNotificationItem } from '../services/serviceNotificationService';
@@ -16,7 +18,7 @@ import { equipmentManagementService } from '../services/equipmentManagementServi
 import { fleetManagementService } from '../services/fleetManagementService';
 import { getCategories } from '../services/firebaseService';
 import { UserManagementService, AppUser } from '../services/userManagementService';
-import { Equipment, StockAlert } from '../types';
+import { Category, Equipment, StockAlert } from '../types';
 import { 
   format, 
   startOfMonth, 
@@ -65,6 +67,7 @@ export default function ReportsPage() {
   const [heavyEquipmentList, setHeavyEquipmentList] = useState<Equipment[]>([]);
   const [fleetEquipmentList, setFleetEquipmentList] = useState<Equipment[]>([]);
   const [scheduleStates, setScheduleStates] = useState<Record<string, ServiceDueState[]>>({});
+  const [serviceCategories, setServiceCategories] = useState<Category[]>([]);
   const [serviceLoading, setServiceLoading] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
@@ -92,25 +95,6 @@ export default function ReportsPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const repairFields = [
-    { key: 'stepsHandRails', label: 'Steps/Hand Rails' },
-    { key: 'tiresTracks', label: 'Tires/Tracks' },
-    { key: 'bucket', label: 'Bucket' },
-    { key: 'cuttingEdgeTeeth', label: 'Cutting Edge/Teeth' },
-    { key: 'hoses', label: 'Hoses' },
-    { key: 'batteryCableBeltHosesFilterGuards', label: 'Battery/Cable/Belt/Hoses/Filter/Guards' },
-    { key: 'backupAlarm', label: 'Backup Alarm' },
-    { key: 'fireExtinguisher', label: 'Fire Extinguisher' },
-    { key: 'gauges', label: 'Gauges' },
-    { key: 'horn', label: 'Horn' },
-    { key: 'spillKit', label: 'Spill Kit' },
-    { key: 'glass', label: 'Glass (all sides)' },
-    { key: 'mirror', label: 'Mirror' },
-    { key: 'rollOverProtection', label: 'Roll Over Protection' },
-    { key: 'seatBeltSeat', label: 'Seat Belt/Seat' },
-    { key: 'allFluidsLevel', label: 'All Fluids Level' },
-  ];
-
   const loadRepairList = async () => {
     setRepairListLoading(true);
     try {
@@ -130,16 +114,18 @@ export default function ReportsPage() {
       const noteItems: RepairListItem[] = [];
       allMaintenance.forEach(report => {
         const m = report.maintenance;
-        repairFields.forEach(f => {
+        inspectionRepairs(m).forEach(f => {
           if ((m as any)[f.key] === 'Repair') {
             const itemId = `${report.id}_${f.key}`;
-            const groupKey = `${report.equipmentId}__${f.key}`;
+            const groupKey = `${report.equipmentId}__${f.key}__${checkedMap[itemId] ? 'resolved' : 'pending'}`;
+            const field = `${f.label}${f.description ? `: ${f.description}` : ''}`;
             const existing = repairGroups.get(groupKey);
             if (!existing) {
-              repairGroups.set(groupKey, { id: itemId, itemIds: [itemId], equipmentId: report.equipmentId, equipmentName: report.equipmentName, site: report.site, field: f.label, type: 'repair', createdBy: report.createdBy, createdAt: report.createdAt });
+              repairGroups.set(groupKey, { id: itemId, itemIds: [itemId], equipmentId: report.equipmentId, equipmentName: report.equipmentName, site: report.site, field, type: 'repair', createdBy: report.createdBy, createdAt: report.createdAt });
             } else {
               existing.itemIds.push(itemId);
               existing.id = itemId;
+              if (f.description || !existing.field.includes(': ')) existing.field = field;
               existing.createdBy = report.createdBy;
               existing.createdAt = report.createdAt;
             }
@@ -219,6 +205,34 @@ export default function ReportsPage() {
     return null;
   };
 
+  const renderServiceGroups = (equipment: Equipment[]) => {
+    const groups = new Map<string, Equipment[]>();
+    equipment.forEach(eq => {
+      const category = serviceCategories.find(c => c.id === eq.category || c.name === eq.category);
+      const name = category?.name || 'Uncategorized';
+      groups.set(name, [...(groups.get(name) || []), eq]);
+    });
+    return [...groups.entries()]
+      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+      .map(([name, units]) => (
+        <section key={name} className="space-y-3">
+          <h4 className="text-sm font-semibold text-yellow-600 dark:text-yellow-400 tracking-wide">{name}</h4>
+          {units.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(eq => (
+            <div key={eq.id} className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={() => navigate(`/inventory/equipment/${eq.id}`)}
+                className="text-sm font-medium text-yellow-700 dark:text-yellow-300 underline hover:text-yellow-500 dark:hover:text-yellow-100 self-center text-left"
+              >{eq.name}</button>
+              <div className="flex-1">
+                <ServiceScheduleBars states={scheduleStates[eq.id] ?? []} compact />
+              </div>
+            </div>
+          ))}
+        </section>
+      ));
+  };
+
   const loadServiceData = async () => {
     setServiceLoading(true);
     try {
@@ -242,6 +256,7 @@ export default function ReportsPage() {
         );
       });
 
+      setServiceCategories(cats);
       setScheduleStates(states);
       setHeavyEquipmentList(heavy.filter(e => (states[e.id]?.length ?? 0) > 0));
       setFleetEquipmentList(fleet.filter(e => (states[e.id]?.length ?? 0) > 0));
@@ -572,13 +587,6 @@ export default function ReportsPage() {
       const shopCounts: Record<string, number> = {};
       const repairNoteCounts: Record<string, number> = {};
 
-      const repairFieldKeys = [
-        'stepsHandRails', 'tiresTracks', 'bucket', 'cuttingEdgeTeeth', 'hoses',
-        'batteryCableBeltHosesFilterGuards', 'backupAlarm', 'fireExtinguisher',
-        'gauges', 'horn', 'spillKit', 'glass', 'mirror', 'rollOverProtection',
-        'seatBeltSeat', 'allFluidsLevel',
-      ];
-
       maintenance.forEach(report => {
         // Use stored site from report, fall back to current equipment site
         const site = report.site || equipmentData[report.equipmentId]?.site;
@@ -599,7 +607,7 @@ export default function ReportsPage() {
         // Count each repair flag and each note as an individual item so a unit
         // with multiple repairs contributes multiple to the bubble count.
         const m = report.maintenance;
-        const repairCount = repairFieldKeys.filter(key => (m as any)[key] === 'Repair').length;
+        const repairCount = inspectionRepairs(m).length;
         const noteCount = m.notes && m.notes.trim().length > 0 ? 1 : 0;
         const itemCount = repairCount + noteCount;
         if (itemCount > 0) {
@@ -696,25 +704,7 @@ export default function ReportsPage() {
 
   const renderMaintenanceCard = (report: MaintenanceReport) => {
     const m = report.maintenance;
-    const allRepairFields = [
-      { key: 'stepsHandRails', label: 'Steps/Hand Rails' },
-      { key: 'tiresTracks', label: 'Tires/Tracks' },
-      { key: 'bucket', label: 'Bucket' },
-      { key: 'cuttingEdgeTeeth', label: 'Cutting Edge/Teeth' },
-      { key: 'hoses', label: 'Hoses' },
-      { key: 'batteryCableBeltHosesFilterGuards', label: 'Battery Cable, Belt, Hoses, Filter, Guards' },
-      { key: 'backupAlarm', label: 'Backup Alarm' },
-      { key: 'fireExtinguisher', label: 'Fire Extinguisher' },
-      { key: 'gauges', label: 'Gauges' },
-      { key: 'horn', label: 'Horn' },
-      { key: 'spillKit', label: 'Spill Kit' },
-      { key: 'glass', label: 'Glass (all sides)' },
-      { key: 'mirror', label: 'Mirror' },
-      { key: 'rollOverProtection', label: 'Roll Over Protection' },
-      { key: 'seatBeltSeat', label: 'Seat Belt/Seat' },
-      { key: 'allFluidsLevel', label: 'All Fluids Level' },
-    ];
-    const repairItems = allRepairFields.filter(f => (m as any)[f.key] === 'Repair').map(f => f.label);
+    const repairItems = inspectionRepairs(m).map(item => item.label);
     const noteText = m.notes?.trim() || '';
     const isExpanded = expandedReport === report.id;
     const eq = equipmentData[report.equipmentId];
@@ -750,8 +740,9 @@ export default function ReportsPage() {
             {repairItems.length > 0 && (
               <div className="text-xs text-red-700 dark:text-red-300 mt-0.5"><strong>Repairs:</strong> {repairItems.join(', ')}</div>
             )}
+            {m.generalNotes?.trim() && <div className="text-xs text-gray-600 dark:text-gray-400 mt-0.5"><strong>General Note:</strong> {m.generalNotes}</div>}
             {noteText && (
-              <div className="text-xs text-gray-600 dark:text-gray-400 mt-0.5"><strong>Note:</strong> {noteText}</div>
+              <div className="text-xs text-gray-600 dark:text-gray-400 mt-0.5"><strong>Repair (Other):</strong> {noteText}</div>
             )}
           </div>
           {isExpanded ? <ChevronUp className="h-4 w-4 shrink-0 mt-0.5 text-yellow-600 dark:text-yellow-400" /> : <ChevronDown className="h-4 w-4 shrink-0 mt-0.5 text-yellow-600 dark:text-yellow-400" />}
@@ -764,17 +755,15 @@ export default function ReportsPage() {
               <div><strong>Time:</strong> {new Date(report.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
               {m.lastServicedDate && <div><strong>Last Serviced:</strong> {m.lastServicedDate}</div>}
               {m.lastServiceHours != null && <div><strong>Last Service Hours:</strong> {m.lastServiceHours}</div>}
-              {allRepairFields.map(f => {
+              {inspectionItems(m).map(f => {
                 const val = (m as any)[f.key];
                 if (!val || val === 'NA') return null;
                 return <div key={f.key} className={val === 'Repair' ? 'text-red-700 dark:text-red-300' : ''}><strong>{f.label}:</strong> {val}</div>;
               })}
             </div>
-            {noteText && (
-              <div className="mt-2 pt-2 border-t border-yellow-200 dark:border-yellow-800 text-xs text-gray-700 dark:text-gray-300">
-                <strong>Notes:</strong> {noteText}
-              </div>
-            )}
+            <div className="mt-2 pt-2 border-t border-yellow-200 dark:border-yellow-800">
+              <InspectionNotes maintenance={m} />
+            </div>
           </div>
         )}
       </div>
@@ -783,7 +772,7 @@ export default function ReportsPage() {
 
   const reportHasRepairsOrNotes = (report: MaintenanceReport): boolean => {
     const m = report.maintenance;
-    const hasRepairs = repairFields.some(f => (m as any)[f.key] === 'Repair');
+    const hasRepairs = inspectionRepairs(m).length > 0;
     return hasRepairs || !!m.notes?.trim();
   };
 
@@ -791,7 +780,7 @@ export default function ReportsPage() {
   // header counts repairs rather than units/reports.
   const reportRepairNoteItemCount = (report: MaintenanceReport): number => {
     const m = report.maintenance;
-    const repairCount = repairFields.filter(f => (m as any)[f.key] === 'Repair').length;
+    const repairCount = inspectionRepairs(m).length;
     const noteCount = m.notes && m.notes.trim().length > 0 ? 1 : 0;
     return repairCount + noteCount;
   };
@@ -1305,7 +1294,7 @@ export default function ReportsPage() {
                         {item.site && <span className="text-xs text-blue-600 dark:text-blue-400">{item.site}</span>}
                       </div>
                       <div className={`text-sm mt-0.5 ${isChecked ? 'text-gray-500 line-through' : 'text-gray-700 dark:text-gray-300'}`}>
-                        {item.type === 'note' && <span className="font-medium">Note: </span>}
+                        {item.type === 'note' && <span className="font-medium">Repair (Other): </span>}
                         {item.field}
                         {item.itemIds.length > 1 && (
                           <span className="ml-1.5 text-xs text-gray-500 dark:text-gray-400">×{item.itemIds.length}</span>
@@ -1377,40 +1366,16 @@ export default function ReportsPage() {
                   {/* Heavy Equipment */}
                   {heavyEquipmentList.length > 0 && (
                     <div className="mb-6">
-                      <h3 className="text-base font-semibold text-yellow-700 dark:text-yellow-300 mb-3 border-b border-yellow-400 dark:border-yellow-700 pb-1">Heavy Equipment</h3>
                       <div className="space-y-3">
-                        {heavyEquipmentList.map(eq => (
-                          <div key={eq.id} className="flex items-center space-x-2">
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/inventory/equipment/${eq.id}`)}
-                              className="text-sm font-medium text-yellow-700 dark:text-yellow-300 underline hover:text-yellow-500 dark:hover:text-yellow-100 self-center text-left"
-                            >{eq.name}</button>
-                            <div className="flex-1">
-                              <ServiceScheduleBars states={scheduleStates[eq.id] ?? []} compact />
-                            </div>
-                          </div>
-                        ))}
+                        {renderServiceGroups(heavyEquipmentList)}
                       </div>
                     </div>
                   )}
                   {/* Fleet */}
                   {fleetEquipmentList.length > 0 && (
                     <div>
-                      <h3 className="text-base font-semibold text-yellow-700 dark:text-yellow-300 mb-3 border-b border-yellow-400 dark:border-yellow-700 pb-1">Fleet</h3>
                       <div className="space-y-3">
-                        {fleetEquipmentList.map(eq => (
-                          <div key={eq.id} className="flex items-center space-x-2">
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/inventory/equipment/${eq.id}`)}
-                              className="text-sm font-medium text-yellow-700 dark:text-yellow-300 underline hover:text-yellow-500 dark:hover:text-yellow-100 self-center text-left"
-                            >{eq.name}</button>
-                            <div className="flex-1">
-                              <ServiceScheduleBars states={scheduleStates[eq.id] ?? []} compact />
-                            </div>
-                          </div>
-                        ))}
+                        {renderServiceGroups(fleetEquipmentList)}
                       </div>
                     </div>
                   )}

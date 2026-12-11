@@ -23,6 +23,8 @@ import { computeUnitSchedule, readingsFromMaintenanceReports } from '../services
 import { ResolveRepairModal, ResolveRepairTarget } from './ResolveRepairModal';
 import { ServiceSection } from './ServiceSection';
 import { useAuth } from '../hooks/useAuth';
+import { inspectionRepairs, pendingInspectionRepairs } from '../services/inspectionRepairs';
+import { InspectionNotes } from './InspectionNotes';
 
 interface ProductFormProps {
   product?: Equipment | null;
@@ -299,12 +301,10 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
       
       // Fire shop alert ONLY for newly-flagged repairs (or notes).
       // Repairs already pending on this unit must not generate a duplicate alert.
-      const categoryMaintenanceItems = fetchedCategories.find(c => c.id === product.category)?.maintenanceItems;
-      const categories = maintenanceCategoriesService.getCategories(categoryMaintenanceItems);
       const alreadyPendingKeys = new Set(computePendingRepairs().map(p => p.key));
-      const newRepairItems = categories
-        .filter(c => (maintenance as any)[c.key] === 'Repair' && !alreadyPendingKeys.has(c.key))
-        .map(c => c.label);
+      const newRepairItems = inspectionRepairs(maintenance)
+        .filter(item => !alreadyPendingKeys.has(item.key))
+        .map(item => `${item.label}${item.description ? `: ${item.description}` : ''}`);
       const hasNewRepairs = newRepairItems.length > 0;
       const hasNotes = !!maintenance.notes?.trim();
       if (hasNewRepairs || hasNotes) {
@@ -327,11 +327,11 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
 
       // Only a genuinely new repair flag is worth notifying about; notes alone
       // and repairs already pending on this unit are not.
-      if (hasNewRepairs) {
+      if (hasNewRepairs || hasNotes) {
         await notificationDispatchService.emit({
           eventType: 'repair_needed',
           title: `${product.name || 'A unit'} flagged for repair`,
-          body: `Repairs needed: ${newRepairItems.join(', ')}`,
+          body: `Repairs needed: ${[...newRepairItems, ...(hasNotes ? [`Repair (Other): ${maintenance.notes!.trim()}`] : [])].join(', ')}`,
           url: '/shop',
           siteName: product.site || '',
           actorUserId: user.id
@@ -359,8 +359,22 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
         await equipmentServiceLogService.addEntry({
           equipmentId: product.id,
           equipmentName: product.name,
+          type: 'maintenance_flag',
+          description: `Repair (Other): ${maintenance.notes!.trim()}`,
+          createdAt: loggedAt,
+          createdBy: user.username,
+          createdByRole: user.role,
+          linkedReportId: reportId,
+          linkedReportType: 'maintenance',
+        });
+      }
+
+      if (maintenance.generalNotes?.trim()) {
+        await equipmentServiceLogService.addEntry({
+          equipmentId: product.id,
+          equipmentName: product.name,
           type: 'maintenance_note',
-          description: maintenance.notes!.trim(),
+          description: `General Note: ${maintenance.generalNotes.trim()}`,
           createdAt: loggedAt,
           createdBy: user.username,
           createdByRole: user.role,
@@ -440,30 +454,10 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
   // Compute pending (unresolved) repairs for this unit, de-duplicated by field key.
   // A repair field marked across multiple reports collapses into a single pending entry
   // that tracks every underlying itemId so it can be fully cleared at once.
-  const computePendingRepairs = (): { key: string; label: string; itemIds: string[]; createdBy: string; createdAt: string }[] => {
+  const computePendingRepairs = () => {
     if (!product) return [];
-    const categoryMaintenanceItems = fetchedCategories.find(c => c.id === product.category)?.maintenanceItems;
-    const mCategories = maintenanceCategoriesService.getCategories(categoryMaintenanceItems);
-    const byKey = new Map<string, { key: string; label: string; itemIds: string[]; createdBy: string; createdAt: string }>();
-    maintenanceReports.forEach(report => {
-      mCategories.forEach(({ key, label }) => {
-        if ((report.maintenance as any)[key] === 'Repair') {
-          const itemId = `${report.id}_${key}`;
-          if (!checkedRepairItems[itemId]) {
-            const existing = byKey.get(key);
-            if (!existing) {
-              byKey.set(key, { key, label, itemIds: [itemId], createdBy: report.createdBy, createdAt: report.createdAt });
-            } else {
-              existing.itemIds.push(itemId);
-              // reports are sorted newest-first, so keep the oldest (original) occurrence's info
-              existing.createdBy = report.createdBy;
-              existing.createdAt = report.createdAt;
-            }
-          }
-        }
-      });
-    });
-    return Array.from(byKey.values());
+    // reports are sorted newest-first, so keep the oldest (original) occurrence's info
+    return pendingInspectionRepairs(maintenanceReports, checkedRepairItems);
   };
 
   const handleResolveRepair = (itemIds: string[], fieldLabel: string) => {
@@ -586,9 +580,8 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
     }
   };
 
-  const hasRepairs = (maintenance: EquipmentMaintenance, categoryMaintenanceItems?: string[]): boolean => {
-    const categories = maintenanceCategoriesService.getCategories(categoryMaintenanceItems);
-    return categories.map(c => (maintenance as any)[c.key]).some(val => val === 'Repair');
+  const hasRepairs = (maintenance: EquipmentMaintenance): boolean => {
+    return inspectionRepairs(maintenance).length > 0 || !!maintenance.notes?.trim();
   };
 
   const handleAddNote = async () => {
@@ -1142,7 +1135,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
               {/* Pending Repairs from Maintenance Reports (de-duplicated by field) */}
               {(() => {
                 const pendingItems = computePendingRepairs();
-                if (pendingItems.length === 0) return null;
+                if (pendingItems.length === 0 && !maintenanceReports.some(report => report.maintenance.notes?.trim() && !checkedRepairItems[`${report.id}_note`])) return null;
                 return (
                   <div className="mb-4 space-y-1.5">
                     <h4 className="text-xs font-semibold text-red-600 dark:text-red-400 uppercase tracking-wide mb-2">Pending Repairs</h4>
@@ -1157,7 +1150,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
                           title={user?.role === 'admin' ? 'Mark as resolved' : 'Admin only'}
                         />
                         <div className="flex-1 min-w-0">
-                          <span className="text-xs font-medium text-red-700 dark:text-red-300">{item.label}</span>
+                          <span className="text-xs font-medium text-red-700 dark:text-red-300">{item.label}{item.description && `: ${item.description}`}</span>
                           <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                             {new Date(item.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {item.createdBy}
                           </div>
@@ -1178,7 +1171,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
                         <li key={report.id} className="flex items-start gap-1.5 text-xs text-gray-900 dark:text-yellow-100">
                           <span className="mt-0.5 select-none text-gray-500 dark:text-gray-400">-</span>
                           <span className="flex-1">
-                            {report.maintenance.notes}
+                            <strong>Repair (Other):</strong> {report.maintenance.notes}
                             <span className="ml-1.5 text-gray-400 dark:text-gray-500">
                               ({new Date(report.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {report.createdBy})
                             </span>
@@ -1202,7 +1195,7 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
                 <div className="space-y-2 mt-3">
                   <h4 className="text-xs font-semibold text-yellow-600 dark:text-yellow-400 uppercase tracking-wide">Inspection Reports</h4>
                   {(maintenanceCollapsed ? [maintenanceReports[0]] : maintenanceReports.slice(0, visibleReportCount)).map((report) => (
-                    <div key={report.id} className={`rounded-lg border ${hasRepairs(report.maintenance, fetchedCategories.find(c => c.id === product.category)?.maintenanceItems) ? 'bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700' : 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-300 dark:border-yellow-700'}`}>
+                    <div key={report.id} className={`rounded-lg border ${hasRepairs(report.maintenance) ? 'bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700' : 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-300 dark:border-yellow-700'}`}>
                       <div
                         onClick={() => handleMaintenanceReportExpand(report.id)}
                         className="w-full px-3 py-2 flex items-center justify-between text-left cursor-pointer"
@@ -1217,7 +1210,8 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
                             </span>
                           </div>
                           <div className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                            {report.maintenance.notes && `Notes: ${report.maintenance.notes.substring(0, 50)}${report.maintenance.notes.length > 50 ? '...' : ''}`}
+                            {report.maintenance.generalNotes && <p>General Note: {report.maintenance.generalNotes}</p>}
+                            {report.maintenance.notes && `Repair (Other): ${report.maintenance.notes.substring(0, 50)}${report.maintenance.notes.length > 50 ? '...' : ''}`}
                           </div>
                           <div className="text-xs text-gray-600 dark:text-gray-400 mt-1">
                             {report.maintenance.hours && `Hours/KM: ${report.maintenance.hours}`}
@@ -1273,13 +1267,9 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
                               <div><strong>Last Service Hours:</strong> {report.maintenance.lastServiceHours}</div>
                             )}
                           </div>
-                          {report.maintenance.notes && (
-                            <div className="mt-3 pt-3 border-t border-yellow-200 dark:border-yellow-800">
-                              <div className="text-xs text-gray-700 dark:text-gray-300">
-                                <strong>Notes:</strong> {report.maintenance.notes}
-                              </div>
-                            </div>
-                          )}
+                          <div className="mt-3 pt-3 border-t border-yellow-200 dark:border-yellow-800">
+                            <InspectionNotes maintenance={report.maintenance} />
+                          </div>
                           {maintenanceAttachments[report.id!] && maintenanceAttachments[report.id!].length > 0 && (
                             <div className="mt-3 pt-3 border-t border-yellow-200 dark:border-yellow-800">
                               <div className="text-xs text-gray-700 dark:text-gray-300 mb-2">
@@ -1452,6 +1442,8 @@ export function ProductForm({ product, onSubmit, onCancel, onDelete, onManage, u
           onSubmit={handleMaintenanceSubmit}
           categoryMaintenanceItems={fetchedCategories.find(c => c.id === product.category)?.maintenanceItems}
           pendingRepairKeys={computePendingRepairs().map(p => p.key)}
+          pendingRepairNotes={Object.fromEntries(computePendingRepairs().map(p => [p.key, p.description]))}
+          pendingOtherRepairs={maintenanceReports.filter(report => report.maintenance.notes?.trim() && !checkedRepairItems[`${report.id}_note`]).map(report => report.maintenance.notes!.trim())}
           priorReadings={priorReadings}
         />
       )}

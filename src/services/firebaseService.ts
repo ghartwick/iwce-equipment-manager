@@ -39,8 +39,8 @@ export const deleteEquipment = async (id: string): Promise<void> => {
 export const getCategories = async (): Promise<Category[]> => {
   const querySnapshot = await getDocs(collection(db, 'categories'));
   return querySnapshot.docs.map(doc => ({
-    id: doc.id,
-    ...doc.data()
+    ...doc.data(),
+    id: doc.id
   })) as Category[];
 };
 

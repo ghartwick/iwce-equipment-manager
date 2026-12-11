@@ -4,6 +4,7 @@ import { EquipmentMaintenance } from '../types';
 import { maintenanceCategoriesService } from '../services/maintenanceCategoriesService';
 import { ServiceReading } from '../services/serviceScheduleService';
 import { validateReading } from '../services/readingValidation';
+import { prepareInspection } from '../services/inspectionRepairs';
 
 interface MaintenanceFormProps {
   equipmentId: string;
@@ -12,19 +13,21 @@ interface MaintenanceFormProps {
   onSubmit: (maintenance: EquipmentMaintenance, files?: File[]) => Promise<void>;
   categoryMaintenanceItems?: string[];
   pendingRepairKeys?: string[];
+  pendingRepairNotes?: Record<string, string>;
+  pendingOtherRepairs?: string[];
   priorReadings?: ServiceReading[];
   maxReadingPerDay?: number;
 }
 
-export function MaintenanceForm({ equipmentName, onClose, onSubmit, categoryMaintenanceItems, pendingRepairKeys, priorReadings, maxReadingPerDay }: MaintenanceFormProps) {
+export function MaintenanceForm({ equipmentName, onClose, onSubmit, categoryMaintenanceItems, pendingRepairKeys, pendingRepairNotes = {}, pendingOtherRepairs = [], priorReadings, maxReadingPerDay }: MaintenanceFormProps) {
   const [maintenance, setMaintenance] = useState<EquipmentMaintenance>(() => {
-    const initial: EquipmentMaintenance = {};
+    const initial: EquipmentMaintenance = { repairNotes: { ...pendingRepairNotes } };
     (pendingRepairKeys || []).forEach(key => { (initial as any)[key] = 'Repair'; });
     return initial;
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
-  const categories = maintenanceCategoriesService.getCategories(categoryMaintenanceItems);
+  const categories = maintenanceCategoriesService.getCategories([...new Set([...(categoryMaintenanceItems || []), ...(pendingRepairKeys || [])])]);
 
   // Validated live against this unit's history so a bad reading is caught at the
   // point of entry rather than silently corrupting the service schedule.
@@ -57,7 +60,7 @@ export function MaintenanceForm({ equipmentName, onClose, onSubmit, categoryMain
 
     setIsSubmitting(true);
     try {
-      await onSubmit(maintenance, files);
+      await onSubmit(prepareInspection(maintenance), files);
       onClose();
     } catch (error) {
       console.error('Error submitting inspection report:', error);
@@ -141,6 +144,21 @@ export function MaintenanceForm({ equipmentName, onClose, onSubmit, categoryMain
                     <option value="Repair">Repair</option>
                     <option value="NA">NA</option>
                   </select>
+                  {(maintenance as any)[key] === 'Repair' && (
+                    <label className="block mt-2 text-xs text-yellow-700 dark:text-yellow-300">
+                      Describe the repair needed
+                      <textarea
+                        aria-label={`${label} repair description`}
+                        value={maintenance.repairNotes?.[key] || ''}
+                        onChange={e => setMaintenance(prev => ({ ...prev, repairNotes: { ...prev.repairNotes, [key]: e.target.value } }))}
+                        required
+                        rows={3}
+                        disabled={isSubmitting}
+                        className="mt-1 w-full px-2 py-1.5 border border-yellow-600 rounded-md bg-yellow-200 dark:bg-black text-gray-900 dark:text-yellow-100 text-xs focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                      />
+                      {pendingRepairNotes[key]?.trim() && <span className="block mt-1">Already flagged. The existing description has been carried forward.</span>}
+                    </label>
+                  )}
                 </div>
               ))}
             </div>
@@ -148,14 +166,30 @@ export function MaintenanceForm({ equipmentName, onClose, onSubmit, categoryMain
 
           {/* Notes Section */}
           <div className="border-t border-yellow-400 dark:border-yellow-600 pt-4">
-            <h3 className="text-base sm:text-lg font-semibold text-yellow-600 dark:text-yellow-400 mb-3">Notes</h3>
+            <label className="block text-base sm:text-lg font-semibold text-yellow-600 dark:text-yellow-400 mb-3" htmlFor="inspection-general-note">Add a General Note</label>
             <textarea
-              value={maintenance.notes || ''}
-              onChange={(e) => setMaintenance({ ...maintenance, notes: e.target.value })}
-              placeholder="Enter any additional notes about this inspection report..."
+              id="inspection-general-note"
+              value={maintenance.generalNotes || ''}
+              onChange={e => setMaintenance(prev => ({ ...prev, generalNotes: e.target.value }))}
+              placeholder="General information — this does not flag a repair"
               rows={3}
+              disabled={isSubmitting}
               className="w-full px-2 py-1.5 border border-yellow-600 rounded-md bg-yellow-200 dark:bg-black text-gray-900 dark:text-yellow-100 text-xs focus:outline-none focus:ring-2 focus:ring-yellow-500 resize-none"
             />
+            <label className="block text-base sm:text-lg font-semibold text-yellow-600 dark:text-yellow-400 mt-4 mb-3" htmlFor="inspection-other-repair">Repair (Other)</label>
+            <textarea
+              id="inspection-other-repair"
+              value={maintenance.notes || ''}
+              onChange={e => setMaintenance(prev => ({ ...prev, notes: e.target.value }))}
+              placeholder="Describe any repair not covered by the inspection items"
+              rows={3}
+              disabled={isSubmitting}
+              className="w-full px-2 py-1.5 border border-yellow-600 rounded-md bg-yellow-200 dark:bg-black text-gray-900 dark:text-yellow-100 text-xs focus:outline-none focus:ring-2 focus:ring-yellow-500 resize-none"
+            />
+            {pendingOtherRepairs.length > 0 && <div className="mt-2 text-xs text-yellow-700 dark:text-yellow-300">
+              <p>Already reported — no need to enter these repairs again:</p>
+              <ul className="list-disc pl-4">{pendingOtherRepairs.map((text, index) => <li key={index}>{text}</li>)}</ul>
+            </div>}
           </div>
 
           {/* Attachments Section */}

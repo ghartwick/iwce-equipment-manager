@@ -81,7 +81,7 @@ function LayoutShell({ children }: LayoutProps) {
   return (
     <div className="min-h-screen bg-yellow-100 dark:bg-black transition-colors duration-200">
       {/* Header - Matching Original Style */}
-      <header className="bg-yellow-100 dark:bg-black border-b border-yellow-600 transition-colors duration-200">
+      <header className="bg-yellow-100 dark:bg-black lg:bg-transparent lg:dark:bg-transparent border-b lg:border-b-0 border-yellow-600 transition-colors duration-200">
         <div className="max-w-5xl mx-auto">
           <div className="flex items-center justify-between h-16">
             {/* Left Side - Logo + Title */}

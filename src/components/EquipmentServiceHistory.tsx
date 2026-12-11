@@ -5,9 +5,9 @@ import { useAuth } from '../hooks/useAuth';
 import { maintenanceHistoryFirebaseService, MaintenanceReport } from '../services/maintenanceHistoryFirebaseService';
 import { shopHistoryFirebaseService, ShopReport } from '../services/shopHistoryFirebaseService';
 import { equipmentServiceLogService, ServiceLogEntry } from '../services/equipmentServiceLogService';
-import { maintenanceCategoriesService } from '../services/maintenanceCategoriesService';
 import { generateServiceHistoryPdf } from '../utils/serviceHistoryPdf';
 import { EquipmentMaintenance } from '../types';
+import { inspectionItems, inspectionRepairs } from '../services/inspectionRepairs';
 
 type TimelineKind = 'maintenance_card' | 'service_card' | 'flag' | 'note' | 'resolved';
 
@@ -89,7 +89,6 @@ export function EquipmentServiceHistory({
   }, [equipmentId]);
 
   const events = useMemo<TimelineEvent[]>(() => {
-    const categories = maintenanceCategoriesService.getCategories(maintenanceItems);
     const all: TimelineEvent[] = [];
 
     maintenanceReports.forEach(report => {
@@ -100,14 +99,14 @@ export function EquipmentServiceHistory({
           ? `Hours/KM: ${m.hours} (VOIDED — excluded from service scheduling)`
           : `Hours/KM: ${m.hours}`);
       }
-      categories.forEach(({ key, label }) => {
-        const value = (m as any)[key];
-        if (value) details.push(`${label}: ${value}`);
+      inspectionItems(m).forEach(({ label, status, description }) => {
+        details.push(`${label}: ${status}${description && status === 'Repair' ? ` — ${description}` : ''}`);
       });
       if (m.lastServicedDate) details.push(`Last serviced: ${m.lastServicedDate}`);
-      if (m.notes?.trim()) details.push(`Notes: ${m.notes.trim()}`);
+      if (m.generalNotes?.trim()) details.push(`General Note: ${m.generalNotes.trim()}`);
+      if (m.notes?.trim()) details.push(`Repair (Other): ${m.notes.trim()}`);
 
-      const repairCount = categories.filter(c => (m as any)[c.key] === 'Repair').length;
+      const repairCount = inspectionRepairs(m).length + (m.notes?.trim() ? 1 : 0);
       all.push({
         id: `maint-${report.id}`,
         kind: 'maintenance_card',

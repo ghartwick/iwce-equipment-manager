@@ -129,6 +129,11 @@ html.dark.dark-refresh .min-h-screen.dark\:bg-black:not(.fixed.inset-0 *) {
 html.dark.dark-refresh .dark\:bg-black:not(.min-h-screen):not(.fixed.inset-0 *) {
   background-color: rgb(29 32 37 / var(--tw-bg-opacity, 1));
 }
+@media (min-width: 1024px) {
+  html.dark.dark-refresh header.dark\:bg-black:not(.min-h-screen):not(.fixed.inset-0 *) {
+    background-color: transparent;
+  }
+}
 html.dark.dark-refresh .rounded-lg.dark\:bg-black:not(.min-h-screen):not(input):not(select):not(textarea):not(.fixed.inset-0 *),
 html.dark.dark-refresh .rounded-xl.dark\:bg-black:not(.min-h-screen):not(input):not(select):not(textarea):not(.fixed.inset-0 *) {
   background-image: linear-gradient(180deg, rgb(37 41 47) 0%, rgb(27 30 35) 100%);

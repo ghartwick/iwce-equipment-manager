@@ -85,6 +85,8 @@ export interface EquipmentMaintenance {
   seatBeltSeat?: 'OK' | 'Repair' | 'NA';
   allFluidsLevel?: 'OK' | 'Repair' | 'NA';
   serviceNotificationTriggered?: boolean;
+  generalNotes?: string;
+  repairNotes?: Record<string, string>;
   notes?: string;
 }
 

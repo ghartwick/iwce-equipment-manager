@@ -41,6 +41,7 @@ export interface SurveyTimeEntry {
   isLocked: boolean;
   invoiceId?: string;
   invoiceNumber?: string;
+  invoiceShelved?: boolean;
   invoicedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -103,6 +104,7 @@ class SurveyTimecardService {
       isLocked: data.isLocked ?? false,
       invoiceId: data.invoiceId || undefined,
       invoiceNumber: data.invoiceNumber || undefined,
+      invoiceShelved: data.invoiceShelved === true,
       invoicedAt: data.invoicedAt?.toDate ? data.invoicedAt.toDate() : (data.invoicedAt ? new Date(data.invoicedAt) : undefined),
       createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt),
       updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate() : new Date(data.updatedAt),
@@ -284,6 +286,13 @@ class SurveyTimecardService {
         })
       )
     );
+  }
+
+  async setEntriesInvoiceShelved(entryIds: string[], invoiceShelved: boolean): Promise<void> {
+    await Promise.all(entryIds.map(id => updateDoc(doc(db, this.collection, id), {
+      invoiceShelved,
+      updatedAt: Timestamp.fromDate(new Date()),
+    })));
   }
 
   async submitEntry(id: string, userId?: string): Promise<void> {

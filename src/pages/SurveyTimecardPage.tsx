@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, MoreVertical, FileText, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, MoreVertical, X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useSurveyTimecard } from '../hooks/useSurveyTimecard';
 import { UserManagementService, AppUser } from '../services/userManagementService';
@@ -283,7 +283,7 @@ export default function SurveyTimecardPage() {
               const dayEntries = user
                 ? getEntriesForDate(day).filter(e => canSeeEntry(e, user, supervisorUserIds))
                 : [];
-              const submittedCount = dayEntries.filter(e => e.status === 'submitted').length;
+              const submittedCount = dayEntries.filter(e => e.status === 'submitted' && !e.invoiceId).length;
               const invoicedCount = dayEntries.filter(e => !!e.invoiceId).length;
               const draftCount = dayEntries.filter(e => !e.status || e.status === 'draft').length;
               return (
@@ -310,7 +310,7 @@ export default function SurveyTimecardPage() {
                     )}
                     {invoicedCount > 0 && (
                       <div
-                        className="absolute -bottom-1 -right-1 bg-blue-600 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center font-bold border border-yellow-200 dark:border-yellow-800"
+                        className={`absolute ${submittedCount > 0 ? '-bottom-1' : '-top-1'} -right-1 bg-blue-600 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center font-bold`}
                         title={`${invoicedCount} invoiced`}
                       >
                         {invoicedCount}
@@ -383,7 +383,7 @@ export default function SurveyTimecardPage() {
                           onClick={() => { setShowInvoiceModal(true); setShowActionsMenu(false); }}
                           className="w-full text-left px-4 py-2 text-sm text-gray-800 dark:text-yellow-100 hover:bg-yellow-50 dark:hover:bg-yellow-900/40 flex items-center gap-2"
                         >
-                          <FileText className="h-4 w-4" /> Invoice
+                          Invoice
                         </button>
                       )}
                     </div>
@@ -468,7 +468,10 @@ export default function SurveyTimecardPage() {
                                   >
                                     {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                                   </button>
-                                  <span className={`px-2 py-1 rounded text-xs ${statusBadgeBg(entry.status)} text-white`}>
+                                  <span
+                                    className={`px-2 py-1 rounded text-xs ${entry.invoiceId ? 'bg-blue-600' : statusBadgeBg(entry.status)} text-white`}
+                                    title={entry.invoiceId ? `Invoiced${entry.invoiceNumber ? ` — ${entry.invoiceNumber}` : ''}` : entry.status}
+                                  >
                                     {entry.status === 'submitted' ? (
                                       <Check className="w-3 h-3" />
                                     ) : (

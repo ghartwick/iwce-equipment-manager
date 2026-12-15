@@ -73,8 +73,10 @@ export function SurveyInvoiceModal({
   const [tab, setTab] = useState<'new' | 'history'>('new');
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [expandedShelvedSite, setExpandedShelvedSite] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [generating, setGenerating] = useState(false);
+  const [shelving, setShelving] = useState(false);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loadingInvoices, setLoadingInvoices] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -117,7 +119,7 @@ export function SurveyInvoiceModal({
     }
   };
 
-  const invoiceableEntries = useMemo(
+  const uninvoicedEntries = useMemo(
     () =>
       visibleEntries
         .filter(e => e.status === 'submitted' && !e.invoiceId)
@@ -126,9 +128,30 @@ export function SurveyInvoiceModal({
     [visibleEntries, clientFilter, siteFilter]
   );
 
-  const clientGroups = useMemo<ClientGroup[]>(() => {
+  const invoiceableEntries = useMemo(() => uninvoicedEntries.filter(entry => !entry.invoiceShelved), [uninvoicedEntries]);
+  const shelvedEntries = useMemo(() => uninvoicedEntries.filter(entry => entry.invoiceShelved), [uninvoicedEntries]);
+
+  const handleShelve = async (entries: SurveyTimeEntry[], shelved: boolean) => {
+    if (shelving || generating || entries.length === 0) return;
+    setShelving(true);
+    setError(null);
+    try {
+      await surveyTimecardService.setEntriesInvoiceShelved(entries.flatMap(entry => entry.id ? [entry.id] : []), shelved);
+      setSelectedIds(new Set());
+      onInvoiced();
+    } catch (err) {
+      console.error('Failed to update shelved time', err);
+      setError('Failed to update shelved time. Please try again.');
+      onInvoiced();
+    } finally {
+      setShelving(false);
+    }
+  };
+
+  const { clientGroups, shelvedClientGroups } = useMemo(() => {
+    const groupEntries = (entries: SurveyTimeEntry[]): ClientGroup[] => {
     const siteMap = new Map<string, SiteGroup>();
-    for (const e of invoiceableEntries) {
+    for (const e of entries) {
       const key = `${e.clientId}||${e.site}`;
       if (!siteMap.has(key)) {
         siteMap.set(key, { key, clientId: e.clientId, clientName: e.clientName, site: e.site, entries: [] });
@@ -146,10 +169,12 @@ export function SurveyInvoiceModal({
       clientMap.get(sg.clientId)!.sites.push(sg);
     }
     return [...clientMap.values()].sort((a, b) => a.clientName.localeCompare(b.clientName));
-  }, [invoiceableEntries]);
+    };
+    return { clientGroups: groupEntries(invoiceableEntries), shelvedClientGroups: groupEntries(shelvedEntries) };
+  }, [invoiceableEntries, shelvedEntries]);
 
   useEffect(() => {
-    if (open && tab === 'history') {
+    if (open && (isAdmin || tab === 'history')) {
       setLoadingInvoices(true);
       invoiceService
         .getAllInvoices()
@@ -157,7 +182,7 @@ export function SurveyInvoiceModal({
         .catch(() => setError('Failed to load invoices'))
         .finally(() => setLoadingInvoices(false));
     }
-  }, [open, tab]);
+  }, [open, tab, isAdmin]);
 
   useEffect(() => {
     if (!open) {
@@ -177,7 +202,7 @@ export function SurveyInvoiceModal({
     if (!preview) return [];
     const ids = new Set(preview.entryIds);
     return visibleEntries
-      .filter(e => e.id && ids.has(e.id) && e.status === 'submitted' && !e.invoiceId)
+      .filter(e => e.id && ids.has(e.id) && e.status === 'submitted' && !e.invoiceId && !e.invoiceShelved)
       .sort((a, b) => a.date.getTime() - b.date.getTime());
   }, [preview, visibleEntries]);
 
@@ -233,17 +258,7 @@ export function SurveyInvoiceModal({
     navigate(`/survey-timecard/edit/${id}?returnTo=invoice`);
   };
 
-  const handleCreate = async () => {
-    if (!preview) return;
-    const group = preview;
-    const chosen = previewEntries;
-    if (chosen.length === 0) {
-      setError('No time cards left in this preview');
-      return;
-    }
-    setGenerating(true);
-    setError(null);
-    try {
+  const createSiteInvoice = async (group: Pick<SiteGroup, 'clientId' | 'clientName' | 'site'>, chosen: SurveyTimeEntry[]) => {
       const { seq, invoiceNumber } = await invoiceService.getNextInvoiceNumber();
       const lineItems = buildInvoiceLineItems(chosen);
       const subtotal = Math.round(lineItems.reduce((s, li) => s + li.amount, 0) * 100) / 100;
@@ -265,12 +280,49 @@ export function SurveyInvoiceModal({
       };
       const id = await invoiceService.createInvoice(invoiceData);
       await surveyTimecardService.markEntriesInvoiced(chosen.map(e => e.id!), id, invoiceNumber);
-      generateInvoicePdf({ ...invoiceData, id, createdAt: new Date() });
+      return { ...invoiceData, id, createdAt: new Date() };
+  };
+
+  const handleCreate = async () => {
+    if (!preview || generating || shelving) return;
+    if (previewEntries.length === 0) {
+      setError('No time cards left in this preview');
+      return;
+    }
+    setGenerating(true);
+    setError(null);
+    try {
+      const invoice = await createSiteInvoice(preview, previewEntries);
+      generateInvoicePdf(invoice);
       onInvoiced();
       handleClose();
     } catch (err) {
       console.error('Failed to create invoice', err);
       setError('Failed to create invoice');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleGenerateAll = async (client: ClientGroup) => {
+    if (generating || shelving) return;
+    setGenerating(true);
+    setError(null);
+    let completed = 0;
+    try {
+      for (const site of client.sites) {
+        const chosen = site.entries.filter(entry => entry.id && !entry.invoiceId && !entry.invoiceShelved);
+        if (chosen.length === 0) continue;
+        const invoice = await createSiteInvoice(site, chosen);
+        completed++;
+        generateInvoicePdf(invoice);
+      }
+      onInvoiced();
+      handleClose();
+    } catch (err) {
+      console.error('Failed to generate client invoices', err);
+      setError(`Generated ${completed} invoice${completed === 1 ? '' : 's'} before an error. Please check Past Invoices before trying again.`);
+      onInvoiced();
     } finally {
       setGenerating(false);
     }
@@ -330,7 +382,7 @@ export function SurveyInvoiceModal({
             Past Invoices
           </button>
           {isAdmin && (
-            <div className="flex items-center gap-2 sm:ml-auto">
+            <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
               <label htmlFor="invoice-start-number" className="text-sm text-yellow-700 dark:text-yellow-400 whitespace-nowrap">
                 Invoice numbers start at
               </label>
@@ -351,6 +403,9 @@ export function SurveyInvoiceModal({
               >
                 {savingStartNumber ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
               </button>
+              <span className="basis-full text-right text-sm text-yellow-700 dark:text-yellow-400" aria-live="polite">
+                Current Invoice: <strong>{loadingInvoices ? 'Loading...' : invoices[0]?.invoiceNumber ?? 'None yet'}</strong>
+              </span>
             </div>
           )}
         </div>
@@ -563,24 +618,43 @@ export function SurveyInvoiceModal({
                                         );
                                       })}
                                     </div>
-                                    <div className="flex items-center justify-between px-4 py-3 bg-yellow-50 dark:bg-yellow-900/10 border border-t-0 border-yellow-200 dark:border-yellow-800 rounded-b-lg">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-yellow-50 dark:bg-yellow-900/10 border border-t-0 border-yellow-200 dark:border-yellow-800 rounded-b-lg">
                                       <span className="text-sm text-yellow-700 dark:text-yellow-400">
                                         {selectedInGroup.length} selected · ${selectedTotal.toFixed(2)}
                                       </span>
+                                      <div className="flex flex-wrap gap-2">
+                                      <button
+                                        onClick={() => void handleShelve(selectedInGroup, true)}
+                                        disabled={generating || shelving || selectedInGroup.length === 0}
+                                        className="px-4 py-2 border border-yellow-600 rounded-lg text-yellow-700 dark:text-yellow-300 hover:bg-yellow-100 dark:hover:bg-yellow-900/20 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+                                      >
+                                        {shelving ? 'Saving...' : 'Shelve Time'}
+                                      </button>
                                       <button
                                         onClick={() => handlePreview(siteGroup)}
-                                        disabled={selectedInGroup.length === 0}
+                                        disabled={generating || shelving || selectedInGroup.length === 0}
                                         className="flex items-center gap-2 px-4 py-2 bg-yellow-600 text-black rounded-lg hover:bg-yellow-500 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium transition-colors"
                                       >
                                         <FileText className="h-4 w-4" />
                                         Preview Invoice
                                       </button>
+                                      </div>
                                     </div>
                                   </div>
                                 )}
                               </div>
                             );
                           })}
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-yellow-50 dark:bg-yellow-900/10">
+                            <span className="text-xs text-yellow-700 dark:text-yellow-400">One invoice per site, including all unshelved time shown for this client.</span>
+                            <button
+                              onClick={() => void handleGenerateAll(client)}
+                              disabled={generating || shelving}
+                              className="flex items-center gap-2 px-4 py-2 bg-yellow-600 text-black rounded-lg hover:bg-yellow-500 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium transition-colors"
+                            >
+                              {generating ? 'Generating Invoices...' : 'Invoice all'}
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -713,6 +787,82 @@ export function SurveyInvoiceModal({
                 });
               })()}
             </div>
+          )}
+          {tab === 'new' && !preview && (
+            <section className="mt-5 pt-4 border-t border-yellow-300 dark:border-yellow-800">
+              <h3 className="font-semibold text-yellow-700 dark:text-yellow-300 mb-2">Shelved Time ({shelvedEntries.length})</h3>
+              <p className="text-xs text-yellow-600 dark:text-yellow-500 mb-3">These time cards are excluded from invoicing until restored.</p>
+              {shelvedEntries.length === 0 ? (
+                <p className="text-sm text-yellow-600 dark:text-yellow-500">No shelved time.</p>
+              ) : (
+                <div className="space-y-3">
+                  {shelvedClientGroups.map(client => {
+                    const key = `shelved:${client.clientId}`;
+                    const clientOpen = expandedClients.has(key);
+                    const entries = client.sites.flatMap(site => site.entries);
+                    return (
+                      <div key={client.clientId} className="border border-yellow-300 dark:border-yellow-800 rounded-lg overflow-hidden">
+                        <button
+                          onClick={() => setExpandedClients(prev => {
+                            const next = new Set(prev);
+                            if (next.has(key)) next.delete(key);
+                            else next.add(key);
+                            return next;
+                          })}
+                          aria-expanded={clientOpen}
+                          className="w-full flex items-center justify-between px-4 py-3 bg-yellow-50 dark:bg-yellow-900/10 hover:bg-yellow-100 dark:hover:bg-yellow-900/20 transition-colors text-left"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {clientOpen ? <ChevronDown className="h-4 w-4 text-yellow-600 dark:text-yellow-400 shrink-0" /> : <ChevronRight className="h-4 w-4 text-yellow-600 dark:text-yellow-400 shrink-0" />}
+                            <span className="font-medium text-gray-900 dark:text-yellow-100 truncate">{client.clientName}</span>
+                            <span className="text-xs text-yellow-600 dark:text-yellow-500">({entries.length} card{entries.length !== 1 ? 's' : ''})</span>
+                          </div>
+                          <span className="text-sm font-semibold text-gray-900 dark:text-yellow-100 shrink-0">${entries.reduce((total, entry) => total + entryTotalCost(entry), 0).toFixed(2)}</span>
+                        </button>
+                        {clientOpen && (
+                          <div className="border-t border-yellow-200 dark:border-yellow-800 divide-y divide-yellow-200 dark:divide-yellow-900">
+                            {client.sites.map(site => (
+                              <div key={site.key}>
+                                <button
+                                  onClick={() => setExpandedShelvedSite(prev => prev === site.key ? null : site.key)}
+                                  aria-expanded={expandedShelvedSite === site.key}
+                                  className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-yellow-50 dark:hover:bg-yellow-900/10 transition-colors text-left"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    {expandedShelvedSite === site.key ? <ChevronDown className="h-4 w-4 text-yellow-600 dark:text-yellow-400" /> : <ChevronRight className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />}
+                                    <span className="font-medium text-gray-900 dark:text-yellow-100">{site.site}</span>
+                                    <span className="text-xs text-yellow-600 dark:text-yellow-500">{site.entries.length} card{site.entries.length !== 1 ? 's' : ''}</span>
+                                  </div>
+                                  <span className="text-sm font-semibold text-gray-900 dark:text-yellow-100">${site.entries.reduce((total, entry) => total + entryTotalCost(entry), 0).toFixed(2)}</span>
+                                </button>
+                                {expandedShelvedSite === site.key && <div className="px-4 pb-3 divide-y divide-yellow-200 dark:divide-yellow-900">
+                                  {site.entries.map(entry => (
+                                    <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                                      <div className="flex-1 min-w-0">
+                                        <div className="text-sm text-gray-900 dark:text-yellow-100">{format(entry.date, 'MMM d, yyyy')} · {entry.roleName}</div>
+                                        <div className="text-xs text-yellow-600 dark:text-yellow-500">{entry.hours}h work · {entry.travelHours}h travel</div>
+                                      </div>
+                                      <span className="text-sm font-medium text-gray-900 dark:text-yellow-100">${entryTotalCost(entry).toFixed(2)}</span>
+                                      <button
+                                        onClick={() => void handleShelve([entry], false)}
+                                        disabled={shelving}
+                                        className="px-3 py-1.5 border border-yellow-600 rounded-lg text-yellow-700 dark:text-yellow-300 hover:bg-yellow-100 dark:hover:bg-yellow-900/20 text-sm font-medium disabled:opacity-50"
+                                      >
+                                        Restore
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           )}
         </div>
       </div>

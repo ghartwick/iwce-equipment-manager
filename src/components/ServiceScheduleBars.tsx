@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronUp, HelpCircle } from 'lucide-react';
+import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react';
 import {
   ServiceDueState,
   ServiceDueStatus,
@@ -21,31 +21,26 @@ interface ServiceScheduleBarsProps {
 // gradient bar could show green while already past the warning threshold.
 const STATUS_STYLE: Record<ServiceDueStatus, {
   fill: string;
-  pill: string;
   text: string;
   label: string;
 }> = {
   ok: {
     fill: 'bg-green-500',
-    pill: 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300',
     text: 'text-green-700 dark:text-green-400',
     label: 'OK',
   },
   'due-soon': {
     fill: 'bg-red-500',
-    pill: 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300',
     text: 'text-red-600 dark:text-red-400',
     label: 'DUE SOON',
   },
   overdue: {
     fill: 'bg-red-800',
-    pill: 'bg-red-700 text-white',
     text: 'text-red-700 dark:text-red-400',
     label: 'OVERDUE',
   },
   'no-baseline': {
     fill: 'bg-gray-400 dark:bg-gray-600',
-    pill: 'bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400',
     text: 'text-gray-500 dark:text-gray-400',
     label: 'NO BASELINE',
   },
@@ -146,25 +141,6 @@ export function ServiceScheduleBars({
 
   return (
     <div className={compact ? '' : 'bg-white dark:bg-black rounded-lg px-4 pt-3 pb-2 mb-4'}>
-      {/* At-a-glance strip so nothing urgent is hidden behind the fold. */}
-      {sorted.length > 1 && (
-        <div className="flex flex-wrap gap-1 mb-2">
-          {sorted.map(state => {
-            const style = STATUS_STYLE[state.status];
-            return (
-              <span
-                key={state.intervalId}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${style.pill}`}
-                title={`${state.name} — ${formatRemaining(state)}`}
-              >
-                {state.status === 'overdue' && <AlertTriangle className="h-2.5 w-2.5" />}
-                <span className="truncate max-w-[9rem]">{state.name}</span>
-              </span>
-            );
-          })}
-        </div>
-      )}
-
       <div className="space-y-2.5">
         {expanded.map(state => {
           const style = STATUS_STYLE[state.status];

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { FileText, Wrench, MoreVertical, Pencil, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { repairListService, RepairListCheckedItem } from '../services/repairListService';
+import { matchesRepairFilters, RepairListFilters, RepairFilterItem } from '../services/repairListFilters';
 import { ResolveRepairModal, ResolveRepairTarget } from '../components/ResolveRepairModal';
 import { ServiceScheduleBars } from '../components/ServiceScheduleBars';
 import { InspectionNotes } from '../components/InspectionNotes';
@@ -74,7 +75,8 @@ export default function ReportsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [showRepairList, setShowRepairList] = useState(false);
-  type RepairListItem = { id: string; itemIds: string[]; equipmentId: string; equipmentName: string; site?: string; field: string; type: 'repair' | 'note'; createdBy: string; createdAt: string; };
+  const [repairFilters, setRepairFilters] = useState<RepairListFilters>({ dateOrder: 'newest', reporter: '', category: '', frequency: 'all' });
+  type RepairListItem = RepairFilterItem & { id: string; itemIds: string[]; equipmentId: string; equipmentName: string; site?: string; field: string; type: 'repair' | 'note'; createdBy: string; createdAt: string; };
   const [repairListItems, setRepairListItems] = useState<RepairListItem[]>([]);
   const [checkedRepairItems, setCheckedRepairItems] = useState<Record<string, RepairListCheckedItem>>({});
   const [repairListLoading, setRepairListLoading] = useState(false);
@@ -99,10 +101,17 @@ export default function ReportsPage() {
   const loadRepairList = async () => {
     setRepairListLoading(true);
     try {
-      const [allMaintenance, checked] = await Promise.all([
+      const [allMaintenance, checked, heavy, fleet, categories] = await Promise.all([
         maintenanceHistoryFirebaseService.getAllMaintenanceHistory(),
         repairListService.getCheckedItems(),
+        equipmentManagementService.getAllEquipment(),
+        fleetManagementService.getAllEquipment(),
+        getCategories(),
       ]);
+      const categoryByEquipment = new Map([...heavy, ...fleet].map(equipment => [
+        equipment.id,
+        categories.find(category => category.id === equipment.category || category.name === equipment.category)?.name || equipment.category || 'Uncategorized',
+      ]));
       const checkedMap: Record<string, RepairListCheckedItem> = {};
       checked.forEach(c => { checkedMap[c.itemId] = c; });
       setCheckedRepairItems(checkedMap);
@@ -115,6 +124,8 @@ export default function ReportsPage() {
       const noteItems: RepairListItem[] = [];
       allMaintenance.forEach(report => {
         const m = report.maintenance;
+        const category = categoryByEquipment.get(report.equipmentId) || 'Uncategorized';
+        const reports = [{ createdBy: report.createdBy, createdAt: report.createdAt }];
         inspectionRepairs(m).forEach(f => {
           if ((m as any)[f.key] === 'Repair') {
             const itemId = `${report.id}_${f.key}`;
@@ -122,9 +133,10 @@ export default function ReportsPage() {
             const field = `${f.label}${f.description ? `: ${f.description}` : ''}`;
             const existing = repairGroups.get(groupKey);
             if (!existing) {
-              repairGroups.set(groupKey, { id: itemId, itemIds: [itemId], equipmentId: report.equipmentId, equipmentName: report.equipmentName, site: report.site, field, type: 'repair', createdBy: report.createdBy, createdAt: report.createdAt });
+              repairGroups.set(groupKey, { category, reports: [...reports], id: itemId, itemIds: [itemId], equipmentId: report.equipmentId, equipmentName: report.equipmentName, site: report.site, field, type: 'repair', createdBy: report.createdBy, createdAt: report.createdAt });
             } else {
               existing.itemIds.push(itemId);
+              existing.reports.push(...reports);
               existing.id = itemId;
               if (f.description || !existing.field.includes(': ')) existing.field = field;
               existing.createdBy = report.createdBy;
@@ -134,7 +146,7 @@ export default function ReportsPage() {
         });
         if (m.notes?.trim()) {
           const itemId = `${report.id}_note`;
-          noteItems.push({ id: itemId, itemIds: [itemId], equipmentId: report.equipmentId, equipmentName: report.equipmentName, site: report.site, field: m.notes.trim(), type: 'note', createdBy: report.createdBy, createdAt: report.createdAt });
+          noteItems.push({ category, reports, id: itemId, itemIds: [itemId], equipmentId: report.equipmentId, equipmentName: report.equipmentName, site: report.site, field: m.notes.trim(), type: 'note', createdBy: report.createdBy, createdAt: report.createdAt });
         }
       });
       const items = [...repairGroups.values(), ...noteItems];
@@ -1266,14 +1278,49 @@ export default function ReportsPage() {
                   </button>
                 </div>
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4 text-xs text-yellow-700 dark:text-yellow-300">
+                <label className="space-y-1">
+                  <span>Date order</span>
+                  <select value={repairFilters.dateOrder} onChange={event => setRepairFilters(prev => ({ ...prev, dateOrder: event.target.value as RepairListFilters['dateOrder'] }))} className="block w-full rounded border border-yellow-600 bg-yellow-100 dark:bg-black px-2 py-1.5">
+                    <option value="newest">Newest to oldest</option>
+                    <option value="oldest">Oldest to newest</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span>Reported by</span>
+                  <select value={repairFilters.reporter} onChange={event => setRepairFilters(prev => ({ ...prev, reporter: event.target.value }))} className="block w-full rounded border border-yellow-600 bg-yellow-100 dark:bg-black px-2 py-1.5">
+                    <option value="">All users</option>
+                    {[...new Set(repairListItems.flatMap(item => item.reports.map(report => report.createdBy)))].sort().map(reporter => <option key={reporter} value={reporter}>{reporter}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span>Category</span>
+                  <select value={repairFilters.category} onChange={event => setRepairFilters(prev => ({ ...prev, category: event.target.value }))} className="block w-full rounded border border-yellow-600 bg-yellow-100 dark:bg-black px-2 py-1.5">
+                    <option value="">All categories</option>
+                    {[...new Set(repairListItems.map(item => item.category))].sort().map(category => <option key={category} value={category}>{category}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span>Report frequency</span>
+                  <select value={repairFilters.frequency} onChange={event => setRepairFilters(prev => ({ ...prev, frequency: event.target.value as RepairListFilters['frequency'] }))} className="block w-full rounded border border-yellow-600 bg-yellow-100 dark:bg-black px-2 py-1.5">
+                    <option value="all">All repairs</option>
+                    <option value="repeated">Reported multiple times</option>
+                    <option value="once">Reported once</option>
+                  </select>
+                </label>
+              </div>
+              <button type="button" onClick={() => setRepairFilters({ dateOrder: 'newest', reporter: '', category: '', frequency: 'all' })} className="mb-4 text-xs text-yellow-700 dark:text-yellow-300 hover:underline">Clear filters</button>
+              <hr className="mb-4 border-yellow-600 dark:border-yellow-800" />
               {repairListLoading ? (
                 <div className="text-center py-6"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-600 dark:border-yellow-400 mx-auto"></div></div>
               ) : repairListItems.length === 0 ? (
                 <p className="text-xs text-yellow-600 dark:text-yellow-400">No repair items or notes found.</p>
               ) : (() => {
                 const isItemChecked = (item: RepairListItem) => item.itemIds.every(id => checkedRepairItems[id]);
-                const unchecked = repairListItems.filter(item => !isItemChecked(item));
-                const checked = repairListItems.filter(item => isItemChecked(item));
+                const matching = repairListItems.filter(item => matchesRepairFilters(item, repairFilters))
+                  .sort((a, b) => (new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) * (repairFilters.dateOrder === 'oldest' ? 1 : -1));
+                const unchecked = matching.filter(item => !isItemChecked(item));
+                const checked = matching.filter(item => isItemChecked(item));
                 const renderItem = (item: RepairListItem, isChecked: boolean) => (
                   <div
                     key={item.id}
@@ -1296,6 +1343,7 @@ export default function ReportsPage() {
                         <span className="text-xs text-yellow-600 dark:text-yellow-400">{new Date(item.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                         <span className="text-xs text-yellow-600 dark:text-yellow-400">by {item.createdBy}</span>
                         {item.site && <span className="text-xs text-blue-600 dark:text-blue-400">{item.site}</span>}
+                        <span className="text-xs text-gray-500 dark:text-gray-400">{item.category}</span>
                       </div>
                       <div className={`text-sm mt-0.5 ${isChecked ? 'text-gray-500 line-through' : 'text-gray-700 dark:text-gray-300'}`}>
                         {item.type === 'note' && <span className="font-medium">Repair (Other): </span>}
@@ -1321,7 +1369,7 @@ export default function ReportsPage() {
                 return (
                   <div>
                     {unchecked.length === 0 && (
-                      <p className="text-sm text-green-600 dark:text-green-400 italic">All items resolved!</p>
+                      <p className="text-sm text-yellow-700 dark:text-yellow-300 italic">{matching.length === 0 ? 'No repair items match these filters.' : 'No pending repairs match these filters. Matching resolved repairs are below.'}</p>
                     )}
                     <div className="divide-y divide-yellow-300 dark:divide-yellow-900">
                       {unchecked.map(item => renderItem(item, false))}

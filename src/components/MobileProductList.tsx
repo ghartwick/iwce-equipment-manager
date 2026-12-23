@@ -1,5 +1,4 @@
 import React from 'react';
-import { Pencil } from 'lucide-react';
 import { Equipment, Category } from '../types';
 import { ServiceNotificationItem, mostUrgentPerEquipment } from '../services/serviceNotificationService';
 
@@ -26,6 +25,21 @@ export function MobileProductList({
     [serviceNotifications]
   );
   const getServiceStatus = (productId: string) => urgentByEquipment[productId];
+  const cardInteractionProps = (product: Equipment) => ({
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': `${selectedEquipmentId === product.id ? 'Close' : 'Open'} ${product.name}`,
+    onClick: () => {
+      if (selectedEquipmentId === product.id) onCancelEdit?.();
+      else onEdit?.(product);
+    },
+    onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        event.currentTarget.click();
+      }
+    },
+  });
   if (products.length === 0) {
     return (
       <div className="p-8 text-center">
@@ -96,8 +110,9 @@ export function MobileProductList({
 
               return (
                 <React.Fragment key={product.id}>
-                  <div 
-                    className={`p-3 border-b border-yellow-200 dark:border-yellow-800 ${getCardBg()} ${selectedEquipmentId === product.id ? 'ring-2 ring-yellow-400 ring-opacity-50' : ''}`}
+                  <div
+                    {...cardInteractionProps(product)}
+                    className={`p-3 border-b border-yellow-200 dark:border-yellow-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-yellow-500 ${getCardBg()} ${selectedEquipmentId === product.id ? 'ring-2 ring-yellow-400 ring-opacity-50' : ''}`}
                   >
                     {/* Equipment Name - Primary */}
                     <div className="flex items-start justify-between">
@@ -115,20 +130,7 @@ export function MobileProductList({
                         )}
                       </div>
                       {/* Edit Button */}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (selectedEquipmentId === product.id) {
-                            onCancelEdit?.();
-                          } else if (onEdit) {
-                            onEdit?.(product);
-                          }
-                        }}
-                        className="p-2 text-yellow-700 dark:text-yellow-300 rounded-lg hover:bg-yellow-200 dark:hover:bg-yellow-900 dark:hover:bg-opacity-30 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-black transition-all duration-200 hover:scale-105 active:scale-95"
-                        title={selectedEquipmentId === product.id ? "Close" : "Change Location"}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
+
                     </div>
 
                     {/* Equipment Details - Mobile Card Layout */}
@@ -225,8 +227,9 @@ export function MobileProductList({
                                     
                   return (
                     <React.Fragment key={product.id}>
-                      <div 
-                        className={`p-3 border-b border-yellow-200 dark:border-yellow-800 ${(product.employee === 'Out For Repair' || product.employee === 'Broken' || product.employee === 'Missing' || (product.equipmentType === 'heavy' && (product.site?.includes('Out For Repair') || product.site?.includes('Other') || product.site?.includes('Missing')))) ? 'bg-red-100 dark:bg-red-950' : 'bg-yellow-200 dark:bg-black'} ${selectedEquipmentId === product.id ? 'ring-2 ring-yellow-400 ring-opacity-50' : ''}`}
+                      <div
+                        {...cardInteractionProps(product)}
+                        className={`p-3 border-b border-yellow-200 dark:border-yellow-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-yellow-500 ${(product.employee === 'Out For Repair' || product.employee === 'Broken' || product.employee === 'Missing' || (product.equipmentType === 'heavy' && (product.site?.includes('Out For Repair') || product.site?.includes('Other') || product.site?.includes('Missing')))) ? 'bg-red-100 dark:bg-red-950' : 'bg-yellow-200 dark:bg-black'} ${selectedEquipmentId === product.id ? 'ring-2 ring-yellow-400 ring-opacity-50' : ''}`}
                       >
                         {/* Equipment Name - Primary */}
                         <div className="flex items-start justify-between">
@@ -236,20 +239,7 @@ export function MobileProductList({
                             </h3>
                           </div>
                           {/* Edit Button */}
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (selectedEquipmentId === product.id) {
-                                onCancelEdit?.();
-                              } else if (onEdit) {
-                                onEdit?.(product);
-                              }
-                            }}
-                            className="p-2 text-yellow-700 dark:text-yellow-300 rounded-lg hover:bg-yellow-200 dark:hover:bg-yellow-900 dark:hover:bg-opacity-30 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-black transition-all duration-200 hover:scale-105 active:scale-95"
-                            title={selectedEquipmentId === product.id ? "Close" : "Change Location"}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
+
                         </div>
 
                         {/* Equipment Details - Mobile Card Layout */}
